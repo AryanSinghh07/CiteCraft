@@ -1,0 +1,10 @@
+{
+  "project_status": "ongoing",
+  "kb_version": 1,
+  "last_documented_sha": "3c5a7ab",
+  "last_documented_pr": 5,
+  "last_documented_merged_at": "2026-11-26T10:46:24Z",
+  "prs_documented": [1, 2, 3, 4, 5],
+  "runs_documented": [],
+  "current_run": null
+}
