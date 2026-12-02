@@ -1,0 +1,10 @@
+[
+  {
+    "file": "images/project/dashboard.png",
+    "type": "project",
+    "title": "CiteCraft v2 dashboard (demo mode, light theme)",
+    "source": "Screenshot of the v2.0.0 build in demo mode, 1280x800, signed in as the demo researcher",
+    "created_at": "2026-11-26",
+    "git_sha": "3c5a7ab"
+  }
+]
