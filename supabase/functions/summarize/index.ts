@@ -31,6 +31,29 @@ const FALLBACK_MODELS = new Set([
   'claude-sonnet-5-5',
 ]);
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+type ImageType = (typeof IMAGE_TYPES)[number];
+const isImageType = (value: unknown): value is ImageType =>
+  typeof value === 'string' && (IMAGE_TYPES as readonly string[]).includes(value);
+
+/** What the browser sends. Nothing is trusted: every field is checked before it is used. */
+interface SummarizeRequest {
+  fileName?: unknown;
+  mimeType?: unknown;
+  sizeBytes?: unknown;
+  source?: { kind?: unknown; data?: unknown; mediaType?: unknown; text?: unknown } | null;
+  options?: { length?: unknown; focus?: unknown; language?: unknown } | null;
+}
+
+/** The document part of the message sent to the model. */
+type DocumentBlock =
+  | {
+      type: 'document';
+      source:
+        | { type: 'base64'; media_type: 'application/pdf'; data: string }
+        | { type: 'text'; media_type: 'text/plain'; data: string };
+      title: string;
+    }
+  | { type: 'image'; source: { type: 'base64'; media_type: ImageType; data: string } };
 
 // Websites allowed to call this function from a browser: the live site, Netlify deploy
 // previews and local development. Set the ALLOWED_ORIGINS secret to replace this list.
@@ -112,8 +135,7 @@ Deno.serve(async req => {
   if (authError || !auth.user) return json({ error: 'Please sign in again.' }, 401);
   const userId = auth.user.id;
 
-  // deno-lint-ignore no-explicit-any
-  let body: any;
+  let body: SummarizeRequest | null;
   try {
     body = await req.json();
   } catch {
@@ -123,16 +145,18 @@ Deno.serve(async req => {
   const fileName = String(body?.fileName ?? 'document').slice(0, 255) || 'document';
   const mimeType = String(body?.mimeType ?? 'application/octet-stream').slice(0, 120);
   const sizeBytes = Math.max(0, Number(body?.sizeBytes) || 0);
-  const length: keyof typeof LENGTHS = ['brief', 'standard', 'detailed'].includes(body?.options?.length)
-    ? body.options.length
-    : 'standard';
-  const focus = Object.hasOwn(FOCUSES, body?.options?.focus) ? body.options.focus : 'general';
+  const requestedLength = body?.options?.length;
+  const length: keyof typeof LENGTHS =
+    typeof requestedLength === 'string' && Object.hasOwn(LENGTHS, requestedLength)
+      ? (requestedLength as keyof typeof LENGTHS)
+      : 'standard';
+  const requestedFocus = body?.options?.focus;
+  const focus = typeof requestedFocus === 'string' && Object.hasOwn(FOCUSES, requestedFocus) ? requestedFocus : 'general';
   const language = String(body?.options?.language ?? 'English').replace(/[^\p{L} ()-]/gu, '').slice(0, 40);
 
   // Build the document content block.
   const source = body?.source;
-  // deno-lint-ignore no-explicit-any
-  let documentBlock: any;
+  let documentBlock: DocumentBlock;
   if (source?.kind === 'pdf' && typeof source.data === 'string') {
     if (source.data.length > MAX_BASE64_CHARS) return json({ error: 'PDFs must be 10 MB or smaller.' }, 413);
     documentBlock = {
@@ -141,9 +165,10 @@ Deno.serve(async req => {
       title: fileName,
     };
   } else if (source?.kind === 'image' && typeof source.data === 'string') {
-    if (!IMAGE_TYPES.includes(source.mediaType)) return json({ error: 'Unsupported image type.' }, 400);
+    const mediaType = source.mediaType;
+    if (!isImageType(mediaType)) return json({ error: 'Unsupported image type.' }, 400);
     if (source.data.length > MAX_BASE64_CHARS) return json({ error: 'Images must be 10 MB or smaller.' }, 413);
-    documentBlock = { type: 'image', source: { type: 'base64', media_type: source.mediaType, data: source.data } };
+    documentBlock = { type: 'image', source: { type: 'base64', media_type: mediaType, data: source.data } };
   } else if (source?.kind === 'text' && typeof source.text === 'string') {
     const text = source.text.trim();
     if (!text) return json({ error: 'No readable text was found in this file.' }, 400);
