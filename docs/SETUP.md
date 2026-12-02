@@ -136,6 +136,15 @@ stored as a Supabase secret — it never reaches the browser or GitHub.
 |---|---|---|
 | `SUMMARY_MODEL` | `claude-opus-5-5` | Model for document summaries |
 | `AI_DAILY_SUMMARY_LIMIT` | `25` | Summaries per user per 24 h |
+| `ALLOWED_ORIGINS` | `https://citecraft.netlify.app,https://*--citecraft.netlify.app,http://localhost:*,http://127.0.0.1:*` | Websites allowed to call the summarizer, comma-separated |
+
+**Allowed websites:** the summarizer only answers browser requests from the sites in
+`ALLOWED_ORIGINS`. The default covers the live site, Netlify deploy previews
+(`deploy-preview-12--citecraft.netlify.app`) and local development. Any other website gets
+`403`. If you host CiteCraft on your own domain, set the secret to your list, for example
+`ALLOWED_ORIGINS=https://citecraft.example.edu,http://localhost:*`. Setting it replaces
+the defaults. A `*` matches one subdomain part or a port; a bare `*` (allow everyone) is
+not supported on purpose.
 
 Usage is billed to your Anthropic account per token. The daily limits protect you from a
 single account running up costs; lower them or pick a cheaper model to spend less.
