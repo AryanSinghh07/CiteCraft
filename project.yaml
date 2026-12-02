@@ -1,0 +1,33 @@
+# CiteCraft: the platforms this project really uses, and the names used on each.
+# Read this before any task. "null" / "enabled: false" means not used (yet).
+project:
+  name: citecraft
+  type: mixed                     # web app with one AI feature (document summaries); RAG planned for v3.0.0
+  ai_parts:                       # only these follow the AI/ML project rules
+    - supabase/functions/summarize
+    - src/features/summarizer
+
+platforms:
+  github:
+    repo: AryanSinghh07/CiteCraft
+    project_board: 4              # GitHub Project "CiteCraft"
+  hosting:
+    netlify: { site: citecraft.netlify.app, branch: main }
+  backend:
+    supabase:
+      migrations: supabase/migrations
+      edge_functions: [summarize]
+      storage_buckets: [avatars, documents, ticket-attachments]
+  docker:
+    registry: ghcr.io/aryansinghh07
+    image: citecraft
+  kubernetes: { enabled: false, namespace: citecraft, envs: [dev, prod] }   # planned for v3.0.0
+  vector_db: null                 # planned for v3.0.0 (pgvector in Supabase)
+  llm:
+    provider: anthropic
+    model_env: SUMMARY_MODEL      # set as a Supabase function secret; the code has a default
+    api_key_env: ANTHROPIC_API_KEY
+    embedding_model: null         # planned for v3.0.0
+  wandb: null
+  huggingface: null
+  kaggle: null
