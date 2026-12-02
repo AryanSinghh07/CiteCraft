@@ -24,3 +24,7 @@ Thumbs.db
 # Netlify / Supabase local
 .netlify/
 supabase/.temp/
+
+# Knowledge-base PDFs are local only, never committed
+project-docs/**/*.pdf
+*knowledge-base*.pdf
