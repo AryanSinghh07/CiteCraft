@@ -13,7 +13,8 @@
 // text…) are converted to text in the browser first.
 //
 // Secrets: ANTHROPIC_API_KEY (required), SUMMARY_MODEL (optional),
-//          AI_DAILY_SUMMARY_LIMIT (optional, default 25).
+//          AI_DAILY_SUMMARY_LIMIT (optional, default 25),
+//          ALLOWED_ORIGINS (optional, comma-separated websites allowed to call this function).
 
 import Anthropic from 'npm:@anthropic-ai/sdk@1.8.0';
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0';
@@ -31,14 +32,30 @@ const FALLBACK_MODELS = new Set([
 ]);
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
+// Websites allowed to call this function from a browser: the live site, Netlify deploy
+// previews and local development. Set the ALLOWED_ORIGINS secret to replace this list.
+// In a pattern, "*" stands for one subdomain part or a port (letters, digits and dashes).
+const DEFAULT_ALLOWED_ORIGINS =
+  'https://citecraft.netlify.app,https://*--citecraft.netlify.app,http://localhost:*,http://127.0.0.1:*';
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') || DEFAULT_ALLOWED_ORIGINS)
+  .split(',')
+  .map(origin => origin.trim().replace(/\/+$/, ''))
+  .filter(Boolean)
+  .map(pattern => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[a-z0-9-]+')}$`, 'i'));
+
+const isAllowedOrigin = (origin: string) => ALLOWED_ORIGINS.some(pattern => pattern.test(origin));
+
+/** CORS headers for one request: the caller's origin is echoed back only when it is allowed. */
+function corsHeaders(origin: string | null): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    Vary: 'Origin',
+  };
+  if (origin && isAllowedOrigin(origin)) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
+}
 
 const LENGTHS = {
   brief: 'Keep it short: a 2–3 sentence TL;DR and at most 5 bullet points (about 150 words in total).',
@@ -72,6 +89,13 @@ Write the summary in ${language || 'English'}. Base it only on the document; if 
 }
 
 Deno.serve(async req => {
+  const origin = req.headers.get('Origin');
+  const CORS = corsHeaders(origin);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+  // Browsers always send Origin on calls from another website: refuse unknown sites before doing any work.
+  if (origin && !isAllowedOrigin(origin)) return json({ error: 'This website is not allowed to use the summarizer.' }, 403);
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
 
